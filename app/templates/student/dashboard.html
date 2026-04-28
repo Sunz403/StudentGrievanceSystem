@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard — DUT Grievance Portal{% endblock %}
+
+{% block content %}
+
+{# ── Page Header ── #}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 page-header">
+  <div>
+    <h4 class="mb-1 fw-bold"><i class="bi bi-house-door-fill me-2 text-primary"></i>Student Dashboard</h4>
+    <p class="text-muted mb-0 small">Welcome back, <strong>{{ current_user.FullName }}</strong></p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge rounded-pill text-bg-primary px-3 py-2">Total Tickets {{ total_tickets }}</span>
+    <span class="badge rounded-pill text-bg-warning text-dark px-3 py-2">Open {{ unresolved_tickets }}</span>
+  </div>
+</div>
+
+{# ── Primary Actions ── #}
+<div class="row g-4 mb-5 student-action-grid">
+  <div class="col-12 col-lg-4">
+    <a href="{{ url_for('student.submit_ticket') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary student-action-card">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <span class="badge bg-primary">Action</span>
+            <i class="bi bi-plus-circle fs-3 text-primary"></i>
+          </div>
+          <h5 class="mb-2 text-body fw-semibold">Submit Complaint</h5>
+          <p class="text-muted mb-0">Create a new complaint and receive a tracking reference.</p>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-12 col-lg-4">
+    <a href="{{ url_for('student.community') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm h-100 border-start border-4 border-info student-action-card">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <span class="badge bg-info text-dark">Community</span>
+            <i class="bi bi-people fs-3 text-info"></i>
+          </div>
+          <h5 class="mb-2 text-body fw-semibold">Other Student Complaints</h5>
+          <p class="text-muted mb-0">Browse complaints submitted by other students.</p>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-12 col-lg-4">
+    <a href="{{ url_for('student.my_complaints') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning student-action-card">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <span class="badge bg-warning text-dark">My Tickets</span>
+            <i class="bi bi-ticket-detailed fs-3 text-warning-emphasis"></i>
+          </div>
+          <h5 class="mb-2 text-body fw-semibold">My Complaints</h5>
+          <p class="text-muted mb-0">Open your personal complaints list, sort results, and switch between list and compact views.</p>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Submit Complaint — DUT Grievance Portal{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-primary text-white">
+        <h5 class="mb-0">
+          <i class="bi bi-plus-circle me-2"></i>Submit a Complaint
+        </h5>
+      </div>
+      <div class="card-body p-4">
+        <form method="POST" enctype="multipart/form-data" novalidate id="submitForm">
+          {{ form.hidden_tag() }}
+
+          <div class="mb-3">
+            {{ form.title.label(class="form-label fw-semibold") }}
+            {{ form.title(class="form-control" + (" is-invalid" if form.title.errors else ""), **{"data-minlen": "5", "data-maxlen": "255"}) }}
+            {% for e in form.title.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            <div class="form-text text-muted">Minimum 5 characters required.</div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              {{ form.category.label(class="form-label fw-semibold") }}
+              {{ form.category(class="form-select" + (" is-invalid" if form.category.errors else ""),
+                               id="categorySelect") }}
+              {% for e in form.category.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              {{ form.sub_category.label(class="form-label fw-semibold") }}
+              <select name="sub_category" id="subCategorySelect"
+                      class="form-select{{ ' is-invalid' if form.sub_category.errors else '' }}"
+                      required>
+                <option value="">— Select Category first —</option>
+              </select>
+              {% for e in form.sub_category.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="mb-3">
+            {{ form.description.label(class="form-label fw-semibold") }}
+            {{ form.description(class="form-control" + (" is-invalid" if form.description.errors else ""), **{"data-minlen": "20"}) }}
+            {% for e in form.description.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            <div class="form-text text-muted">Minimum 20 characters required.</div>
+          </div>
+
+          <div class="mb-4">
+            {{ form.attachments.label(class="form-label fw-semibold") }}
+            {{ form.attachments(class="form-control", id="fileInput", multiple=True) }}
+            <div class="form-text">Max 5 files, 5 MB each. PDF, images, Word documents.</div>
+            <div id="fileError" class="text-danger small mt-1"></div>
+          </div>
+
+          {{ form.submit(class="btn btn-primary w-100") }}
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const subcategoryMap = {{ subcategory_map | tojson }};
+const categorySelect    = document.getElementById('categorySelect');
+const subCategorySelect = document.getElementById('subCategorySelect');
+
+function populateSubcategories(selectedCat, selectedSub) {
+  subCategorySelect.innerHTML = '<option value="">— Select Sub-Category —</option>';
+  const subs = subcategoryMap[selectedCat] || [];
+  subs.forEach(sub => {
+    const opt    = document.createElement('option');
+    opt.value    = sub;
+    opt.textContent = sub;
+    if (sub === selectedSub) opt.selected = true;
+    subCategorySelect.appendChild(opt);
+  });
+}
+
+categorySelect.addEventListener('change', () => {
+  populateSubcategories(categorySelect.value, '');
+});
+
+// Pre-populate on page load (e.g. validation failure re-render)
+if (categorySelect.value) {
+  populateSubcategories(categorySelect.value, '{{ form.sub_category.data or "" }}');
+}
+</script>
+{% endblock %}

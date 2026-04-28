@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Register — DUT Grievance Portal{% endblock %}
+
+{% block content %}
+<section class="auth-modern-shell">
+  <div class="row g-4 align-items-stretch">
+    <div class="col-lg-7">
+      <div class="auth-modern-hero h-100">
+        <div class="auth-modern-badge">Secure Account Setup</div>
+        <h1 class="auth-modern-title">Create your ComplaintOrg access profile.</h1>
+        <p class="auth-modern-subtitle">
+          Register as Student, Staff, or Admin with the correct DUT domain and start
+          managing complaints in a structured, traceable workflow.
+        </p>
+        <div class="row g-3 mt-1">
+          <div class="col-sm-6">
+            <div class="auth-feature-card">
+              <i class="bi bi-person-badge"></i>
+              <div>
+                <h6>Role-Based Access</h6>
+                <p>Dashboards and permissions adjust to your selected role automatically.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="auth-feature-card">
+              <i class="bi bi-envelope-check"></i>
+              <div>
+                <h6>Domain Validation</h6>
+                <p>Registration enforces institution-approved domains by role.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="auth-feature-card">
+              <i class="bi bi-lock"></i>
+              <div>
+                <h6>Strong Password Policy</h6>
+                <p>Secure-by-default password requirements protect account access.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="auth-feature-card">
+              <i class="bi bi-file-earmark-check"></i>
+              <div>
+                <h6>POPIA Compliance</h6>
+                <p>Consent is captured during registration before any account is created.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="auth-modern-form h-100">
+        <h3 class="auth-form-title mb-1">Create account</h3>
+        <p class="auth-form-sub mb-4">Complete all fields, then verify your email to activate your account.</p>
+
+        <form method="POST" action="{{ url_for('auth.register') }}" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Full Name</label>
+            <div class="input-icon-wrap">
+              <i class="bi bi-person input-icon"></i>
+              <input type="text" name="full_name" class="form-control" placeholder="Your full name" value="{{ request.form.get('full_name', '') }}" required autofocus/>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Role</label>
+            <select id="role" name="role" class="form-select" required>
+              <option value="Student" {% if request.form.get('role', 'Student') == 'Student' %}selected{% endif %}>Student</option>
+              <option value="Staff" {% if request.form.get('role') == 'Staff' %}selected{% endif %}>Staff</option>
+              <option value="Admin" {% if request.form.get('role') == 'Admin' %}selected{% endif %}>Admin</option>
+            </select>
+            <div id="role-domain-hint" class="form-text">Required domain for Student: @dut4life.ac.za</div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Email address</label>
+            <div class="input-icon-wrap">
+              <i class="bi bi-envelope input-icon"></i>
+              <input id="email" type="email" name="email" class="form-control" placeholder="name@dut4life.ac.za" value="{{ request.form.get('email', '') }}" required/>
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-semibold small">Password</label>
+            <div class="input-icon-wrap">
+              <i class="bi bi-lock input-icon"></i>
+              <input type="password" name="password" class="form-control has-password-toggle" placeholder="Create a strong password" required/>
+              <button
+                type="button"
+                class="password-toggle-btn"
+                data-password-toggle
+                aria-label="Show password"
+                aria-pressed="false"
+              >
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="form-text mb-3">
+            Password requirements: at least 8 characters, 1 uppercase letter, 1 lowercase letter,
+            1 number, and 1 special character.
+          </div>
+
+          <div class="auth-popia-box mb-4">
+            <p class="small text-muted mb-2">
+              <strong>Republic of South Africa - POPIA (Act 4 of 2013)</strong>
+            </p>
+            <p class="small mb-2">
+              DUT is committed to protecting your personal information in accordance with POPIA.
+              Before creating an account, please review and acknowledge the following:
+            </p>
+
+            <h6 class="fw-semibold small mt-3 mb-1">What information we collect</h6>
+            <ul class="small text-muted mb-2">
+              <li>Your full name and institutional email address</li>
+              <li>The content of complaints and grievances you submit</li>
+              <li>Any attachments uploaded in support of your complaint</li>
+              <li>Ticket activity history and communications with staff</li>
+            </ul>
+
+            <h6 class="fw-semibold small mt-3 mb-1">Why we collect it</h6>
+            <ul class="small text-muted mb-2">
+              <li>To process, manage, and resolve your complaint or grievance</li>
+              <li>To communicate ticket updates to you</li>
+              <li>To improve service delivery through analytics</li>
+            </ul>
+
+            <h6 class="fw-semibold small mt-3 mb-1">How we protect it</h6>
+            <ul class="small text-muted mb-2">
+              <li>Your data is stored securely on institutional servers</li>
+              <li>Access is restricted to authorized staff</li>
+              <li>Passwords are hashed and not stored in plain text</li>
+              <li>Data is not shared without consent unless required by law</li>
+            </ul>
+
+            <h6 class="fw-semibold small mt-3 mb-1">Your rights under POPIA</h6>
+            <ul class="small text-muted mb-3">
+              <li>You can request access to personal information held by DUT</li>
+              <li>You can request correction or deletion of your information</li>
+              <li>You can object to certain processing of your information</li>
+              <li>
+                You can lodge a complaint with the
+                <a href="https://inforegulator.org.za" target="_blank" rel="noopener">Information Regulator of South Africa</a>
+              </li>
+            </ul>
+
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" value="1" id="popia_agree" name="popia_agree" {% if request.form.get('popia_agree') == '1' %}checked{% endif %} required>
+              <label class="form-check-label small" for="popia_agree">
+                I have read and consent to the processing of my personal information in accordance
+                with POPIA for the purposes of the DUT Grievance Portal.
+              </label>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+            <i class="bi bi-envelope-check me-2"></i>Send Verification Link
+          </button>
+        </form>
+
+        <hr class="my-4"/>
+        <form method="POST" action="{{ url_for('auth.resend_verification') }}" class="mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+          <label class="form-label small fw-semibold">Need another verification email?</label>
+          <div class="input-group input-group-sm">
+            <input type="email" name="email" class="form-control" placeholder="name@dut4life.ac.za" required/>
+            <button type="submit" class="btn btn-outline-primary">Resend</button>
+          </div>
+        </form>
+        <p class="text-center mb-0 small">
+          Already registered?
+          <a href="{{ url_for('auth.login') }}" class="fw-semibold">Sign in here</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var roleSelect = document.getElementById('role');
+    var emailInput = document.getElementById('email');
+    var hint = document.getElementById('role-domain-hint');
+
+    function applyRoleHints() {
+      var role = roleSelect.value;
+      var domain = role === 'Student' ? '@dut4life.ac.za' : '@dut.ac.za';
+      hint.textContent = 'Required domain for ' + role + ': ' + domain;
+      emailInput.placeholder = 'name' + domain;
+    }
+
+    roleSelect.addEventListener('change', applyRoleHints);
+    applyRoleHints();
+  })();
+</script>
+{% endblock %}

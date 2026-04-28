@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% from "macros/pagination.html" import render_pagination %}
+{% block title %}Staff Dashboard — DUT Grievance Portal{% endblock %}
+
+{% block content %}
+
+{# ── Page Header ── #}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 page-header">
+  <div>
+    <h4 class="mb-1 fw-bold"><i class="bi bi-person-workspace me-2 text-primary"></i>Staff Dashboard</h4>
+    <p class="text-muted mb-0 small">Welcome back, <strong>{{ current_user.FullName }}</strong></p>
+  </div>
+</div>
+
+{# ── KPI Stat Cards ── #}
+<div class="row g-3 mb-4">
+  {% set stat_cards = [
+    (stats.total,        'Total Assigned',  'bi-ticket-detailed-fill', 'bg-secondary bg-opacity-10 text-secondary'),
+    (stats.in_progress,  'In Progress',     'bi-arrow-repeat',         'bg-info bg-opacity-10 text-info'),
+    (stats.pending_info, 'Pending Info',    'bi-question-circle-fill', 'bg-warning bg-opacity-10 text-warning'),
+    (stats.resolved,     'Resolved',        'bi-check-circle-fill',    'bg-success bg-opacity-10 text-success'),
+    (stats.overdue,      'SLA Overdue',     'bi-alarm-fill',           'bg-danger bg-opacity-10 text-danger'),
+  ] %}
+  {% for value, label, icon, cls in stat_cards %}
+  <div class="col-6 col-md">
+    <div class="card border-0 shadow-sm stat-card h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-3">
+        <div class="stat-icon-wrap {{ cls }}">
+          <i class="bi {{ icon }}"></i>
+        </div>
+        <div>
+          <div class="stat-value">{{ value }}</div>
+          <div class="stat-label text-muted">{{ label }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="col-6 col-md">
+    <div class="card border-0 shadow-sm stat-card h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-3">
+        <div class="stat-icon-wrap bg-primary bg-opacity-10 text-primary">
+          <i class="bi bi-hourglass-split"></i>
+        </div>
+        <div>
+          <div class="stat-value">{{ stats.avg_hours ~ 'h' if stats.avg_hours else '—' }}</div>
+          <div class="stat-label text-muted">Avg Resolution</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-transparent d-flex justify-content-between align-items-center gap-2">
+    <div>
+      <h6 class="mb-0 fw-semibold"><i class="bi bi-alarm me-1 text-danger"></i>SLA Watchlist</h6>
+      <p class="text-muted small mb-0">Overdue tickets first, then nearest potential SLA breaches.</p>
+    </div>
+    <div class="btn-group btn-group-sm" role="group" aria-label="SLA watchlist scroll controls">
+      <button type="button" class="btn btn-outline-secondary" id="slaWatchPrev" aria-label="Scroll previous watchlist items">
+        <i class="bi bi-chevron-left"></i>
+      </button>
+      <button type="button" class="btn btn-outline-secondary" id="slaWatchNext" aria-label="Scroll next watchlist items">
+        <i class="bi bi-chevron-right"></i>
+      </button>
+    </div>
+  </div>
+  <div class="card-body pt-2">
+    <div id="slaWatchRail" class="sla-watch-rail" tabindex="0" aria-label="SLA watchlist">
+      {% for item in sla_watchlist %}
+      <article class="sla-watch-card {{ item.level }}">
+        {% if item.ticket %}
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <a href="{{ url_for('staff.view_ticket', ticket_id=item.ticket.TicketId) }}" class="text-decoration-none fw-semibold text-truncate">#{{ item.ticket.TicketId }} {{ item.ticket.Title }}</a>
+          <span class="badge text-bg-light border">{{ item.ticket.Status.value }}</span>
+        </div>
+        <div class="small text-muted mb-2">{{ item.ticket.Category }}{% if item.ticket.SubCategory %} • {{ item.ticket.SubCategory }}{% endif %}</div>
+        {% else %}
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <span class="fw-semibold">Watchlist</span>
+          <span class="badge text-bg-light border">Info</span>
+        </div>
+        <div class="small text-muted mb-2">No ticket data</div>
+        {% endif %}
+
+        <div class="small fw-semibold mb-1">{{ item.title }}</div>
+        <div class="small text-muted">{{ item.time_text }}</div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<div class="row g-4 align-items-start">
+  <div class="col-12 col-xl-9 order-2 order-xl-1">
+    {% if tickets %}
+    {% if view_mode == 'list' %}
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th><th>Title</th><th>Category</th>
+              <th>Sub-Category</th><th>Priority</th><th>Community</th><th>Status</th><th>Submitted</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% from "macros/status_badge.html" import status_badge %}
+            {% for t in tickets %}
+            <tr class="{% if t.is_resolution_sla_overdue %}sla-row-resolution{% elif t.is_response_sla_overdue %}sla-row-response{% endif %}">
+              <td class="text-muted small">#{{ t.TicketId }}</td>
+              <td>
+                <a href="{{ url_for('staff.view_ticket', ticket_id=t.TicketId) }}" class="text-decoration-none fw-semibold">{{ t.Title }}</a>
+                {% if t.TicketId in new_ticket_ids %}
+                  <span class="badge bg-warning text-dark ms-1"><i class="bi bi-bell-fill me-1"></i>New</span>
+                {% endif %}
+                {% if t.TicketId in flagged_ticket_ids %}
+                  <span class="badge bg-danger ms-1"><i class="bi bi-flag-fill me-1"></i>Recurring</span>
+                  {% set flag_ids = ticket_active_flags.get(t.TicketId, []) %}
+                  {% if flag_ids %}
+                  <form method="POST" action="{{ url_for('staff.dismiss_flag', flag_id=flag_ids[0]) }}" class="d-inline ms-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="hidden" name="next" value="{{ url_for('staff.dashboard') }}"/>
+                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1">Dismiss</button>
+                  </form>
+                  {% endif %}
+                {% endif %}
+                {% if t.Status.value == 'Pending Info' %}
+                  <span class="badge bg-warning text-dark ms-1"><i class="bi bi-question-circle me-1"></i>Reply Needed</span>
+                {% endif %}
+                {% if t.is_response_sla_overdue %}
+                  <span class="badge sla-tag-response ms-1">First Response SLA (24h)</span>
+                {% endif %}
+                {% if t.is_resolution_sla_overdue %}
+                  <span class="badge sla-tag-resolution ms-1">Resolution SLA (48h)</span>
+                {% endif %}
+              </td>
+              <td><span class="badge bg-secondary">{{ t.Category }}</span></td>
+              <td>
+                {% if t.SubCategory %}
+                  <span class="badge bg-light text-dark border">{{ t.SubCategory }}</span>
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if not t.Priority %}
+                  <span class="badge bg-secondary">Not Set</span>
+                  <div class="small text-muted mt-1">Suggested: {{ suggested_priorities.get(t.TicketId, 'Low') }}</div>
+                {% elif t.Priority.value == 'High' %}     <span class="badge bg-danger">High</span>
+                {% elif t.Priority.value == 'Medium' %} <span class="badge bg-warning text-dark">Medium</span>
+                {% else %}                              <span class="badge bg-success">Low</span>
+                {% endif %}
+              </td>
+              <td class="small">
+                <span class="me-2"><i class="bi bi-hand-thumbs-up"></i> {{ t.vote_count }}</span>
+                <span><i class="bi bi-chat-dots"></i> {{ t.comment_count }}</span>
+              </td>
+              <td>{{ status_badge(t.Status.value) }}</td>
+              <td class="small text-muted">{{ t.CreatedAt.strftime('%d %b %Y') }}</td>
+              <td>
+                <a href="{{ url_for('staff.view_ticket', ticket_id=t.TicketId) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="row g-3">
+      {% from "macros/status_badge.html" import status_badge %}
+      {% for t in tickets %}
+      <div class="col-12 col-lg-6">
+        <article class="card border-0 shadow-sm h-100 {% if t.is_resolution_sla_overdue %}sla-card-resolution{% elif t.is_response_sla_overdue %}sla-card-response{% endif %}">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <a href="{{ url_for('staff.view_ticket', ticket_id=t.TicketId) }}" class="text-decoration-none fw-semibold">{{ t.Title }}</a>
+                <div class="small text-muted">#{{ t.TicketId }} • {{ t.CreatedAt.strftime('%d %b %Y') }}</div>
+              </div>
+              {{ status_badge(t.Status.value) }}
+            </div>
+
+            <div class="mb-2">
+              <span class="badge bg-secondary">{{ t.Category }}</span>
+              {% if t.SubCategory %}
+                <span class="badge bg-light text-dark border">{{ t.SubCategory }}</span>
+              {% endif %}
+              {% if t.TicketId in new_ticket_ids %}
+                <span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>New</span>
+              {% endif %}
+              {% if t.TicketId in flagged_ticket_ids %}
+                <span class="badge bg-danger"><i class="bi bi-flag-fill me-1"></i>Recurring</span>
+              {% endif %}
+            </div>
+
+            <div class="small mb-2">
+              {% if t.is_response_sla_overdue %}
+                <span class="badge sla-tag-response">First Response SLA (24h)</span>
+              {% endif %}
+              {% if t.is_resolution_sla_overdue %}
+                <span class="badge sla-tag-resolution">Resolution SLA (48h)</span>
+              {% endif %}
+            </div>
+
+            <div class="small d-flex justify-content-between align-items-center">
+              <span>
+                {% if not t.Priority %}
+                  <span class="badge bg-secondary">Not Set</span>
+                  <span class="text-muted ms-1">Suggested: {{ suggested_priorities.get(t.TicketId, 'Low') }}</span>
+                {% elif t.Priority.value == 'High' %}
+                  <span class="badge bg-danger">High</span>
+                {% elif t.Priority.value == 'Medium' %}
+                  <span class="badge bg-warning text-dark">Medium</span>
+                {% else %}
+                  <span class="badge bg-success">Low</span>
+                {% endif %}
+              </span>
+              <span class="text-muted"><i class="bi bi-hand-thumbs-up"></i> {{ t.vote_count }} • <i class="bi bi-chat-dots"></i> {{ t.comment_count }}</span>
+            </div>
+          </div>
+          <div class="card-footer bg-transparent">
+            <a href="{{ url_for('staff.view_ticket', ticket_id=t.TicketId) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye me-1"></i>Open</a>
+          </div>
+        </article>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="text-center py-5 text-muted card border-0 shadow-sm">
+      <div class="card-body">
+        <i class="bi bi-inbox display-4 d-block mb-3"></i>
+        No tickets match your filters.
+      </div>
+    </div>
+    {% endif %}
+    {{ render_pagination(pagination) }}
+  </div>
+
+  <div class="col-12 col-xl-3 order-1 order-xl-2">
+    <aside class="card border-0 shadow-sm filter-card sticky-filter-panel">
+      <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <span class="small fw-semibold text-muted">Ticket Filters</span>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#staffDashboardFilters" aria-expanded="true" aria-controls="staffDashboardFilters" data-collapse-arrow-target="#staffDashboardFilters">
+          Filters <span class="collapse-arrow-text">↓</span>
+        </button>
+      </div>
+      <div class="collapse show" id="staffDashboardFilters">
+        <div class="card-body">
+          <form method="GET" class="d-grid gap-2">
+            <div class="btn-group btn-group-sm w-100 mb-1" role="group" aria-label="View mode">
+              <button type="submit" name="view" value="list" class="btn {{ 'btn-primary' if view_mode == 'list' else 'btn-outline-primary' }}">List</button>
+              <button type="submit" name="view" value="compact" class="btn {{ 'btn-primary' if view_mode == 'compact' else 'btn-outline-primary' }}">Compact</button>
+            </div>
+
+            <label class="form-label small fw-semibold mb-0">Search</label>
+            <input type="text" name="search" class="form-control form-control-sm" placeholder="Search title..." value="{{ filter_form.search.data or '' }}"/>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Status</label>
+            <select name="status" class="form-select form-select-sm">
+              {% for value, label in filter_form.status.choices %}
+                <option value="{{ value }}" {% if filter_form.status.data == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Priority</label>
+            <select name="priority" class="form-select form-select-sm">
+              {% for value, label in filter_form.priority.choices %}
+                <option value="{{ value }}" {% if filter_form.priority.data == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Category</label>
+            <select id="staffCategorySelect" name="category" class="form-select form-select-sm" multiple size="5">
+              {% for category in category_options %}
+              <option value="{{ category }}" {% if category in selected_categories %}selected{% endif %}>{{ category }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text mt-0">Hint: Hold Ctrl (Windows) or Cmd (Mac) to select multiple categories.</div>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Sub-Category</label>
+            <select id="staffSubCategorySelect" name="sub_category" class="form-select form-select-sm" multiple size="6">
+              {% for sub in available_subcategories %}
+              <option value="{{ sub }}" {% if sub in selected_subcategories %}selected{% endif %}>{{ sub }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text mt-0">Sub-categories update based on selected categories.</div>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Sort By</label>
+            <select name="sort" class="form-select form-select-sm">
+              {% for value, label in filter_form.sort.choices %}
+                <option value="{{ value }}" {% if filter_form.sort.data == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+
+            <label class="form-label small fw-semibold mb-0 mt-1">Per Page</label>
+            <select name="per_page" class="form-select form-select-sm">
+              {% for value, label in filter_form.per_page.choices %}
+                <option value="{{ value }}" {% if (filter_form.per_page.data or '15') == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+
+            <button type="submit" class="btn btn-primary btn-sm mt-1">
+              <i class="bi bi-funnel me-1"></i>Apply Filters
+            </button>
+            <a href="{{ url_for('staff.dashboard', view=view_mode) }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+          </form>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ super() }}
+<script>
+  (function() {
+    var slaRail = document.getElementById('slaWatchRail');
+    var slaPrev = document.getElementById('slaWatchPrev');
+    var slaNext = document.getElementById('slaWatchNext');
+
+    function scrollSla(direction) {
+      if (!slaRail) {
+        return;
+      }
+      var step = Math.max(260, Math.floor(slaRail.clientWidth * 0.8));
+      slaRail.scrollBy({ left: direction * step, behavior: 'smooth' });
+    }
+
+    if (slaPrev) {
+      slaPrev.addEventListener('click', function() {
+        scrollSla(-1);
+      });
+    }
+    if (slaNext) {
+      slaNext.addEventListener('click', function() {
+        scrollSla(1);
+      });
+    }
+
+    var categorySelect = document.getElementById('staffCategorySelect');
+    var subCategorySelect = document.getElementById('staffSubCategorySelect');
+    if (!categorySelect || !subCategorySelect) {
+      return;
+    }
+
+    var subcategoryMap = {{ subcategory_map|tojson }};
+
+    function selectedValues(selectEl) {
+      return Array.from(selectEl.selectedOptions).map(function(option) {
+        return option.value;
+      });
+    }
+
+    function rebuildSubcategories() {
+      var selectedCategories = selectedValues(categorySelect);
+      var keepSelected = new Set(selectedValues(subCategorySelect));
+      var options = [];
+
+      if (selectedCategories.length) {
+        selectedCategories.forEach(function(category) {
+          (subcategoryMap[category] || []).forEach(function(sub) {
+            if (options.indexOf(sub) === -1) {
+              options.push(sub);
+            }
+          });
+        });
+      } else {
+        Object.keys(subcategoryMap).forEach(function(category) {
+          (subcategoryMap[category] || []).forEach(function(sub) {
+            if (options.indexOf(sub) === -1) {
+              options.push(sub);
+            }
+          });
+        });
+      }
+
+      options.sort();
+      subCategorySelect.innerHTML = '';
+      options.forEach(function(sub) {
+        var opt = document.createElement('option');
+        opt.value = sub;
+        opt.textContent = sub;
+        if (keepSelected.has(sub)) {
+          opt.selected = true;
+        }
+        subCategorySelect.appendChild(opt);
+      });
+    }
+
+    categorySelect.addEventListener('change', rebuildSubcategories);
+  })();
+</script>
+{% endblock %}

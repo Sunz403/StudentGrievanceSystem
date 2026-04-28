@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}DUT Grievance Portal{% endblock %}</title>
+  {# Apply saved theme before CSS renders to prevent flash #}
+  <script>
+    (function(){
+      var t = localStorage.getItem('dut-theme') ||
+              (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-bs-theme', t);
+    })();
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}"/>
+  {% block extra_head %}{% endblock %}
+</head>
+<body data-authenticated="{{ '1' if current_user.is_authenticated else '0' }}"
+  data-user-role="{{ current_user.Role.value if current_user.is_authenticated else '' }}"
+  data-realtime-enabled="{{ '1' if realtime_enabled else '0' }}"
+  data-poll-interval-ms="{{ poll_interval_ms }}"
+  data-poll-timeout-ms="{{ poll_timeout_ms }}"
+  data-poll-max-backoff-ms="{{ poll_max_backoff_ms }}">
+
+{# ── Main Navbar ── #}
+<nav class="navbar portal-navbar">
+  <div class="container-lg px-3">
+
+    {# Brand #}
+    <a class="navbar-brand portal-navbar-brand d-flex align-items-center gap-2" href="{{ url_for('auth.index') }}">
+      <span class="fw-bold">Complaint <span class="brand-accent">Org</span></span>
+    </a>
+
+    {% if current_user.is_authenticated %}
+    <form class="navbar-track-search" method="GET" action="{{ url_for('auth.track_ticket_global') }}">
+      <div class="input-group input-group-sm">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input
+          type="text"
+          name="ref"
+          class="form-control"
+          placeholder="Track by reference (e.g. GRV-202603-00000001)"
+          value="{{ request.args.get('ref', '') }}"
+          style="font-family:monospace;"
+        />
+        <button class="btn btn-light" type="submit">Track</button>
+      </div>
+    </form>
+    {% endif %}
+
+    {% if current_user.is_authenticated %}
+    <div class="portal-navbar-mobile-controls">
+      <button id="sidebarOpenBtn" class="navbar-toggler sidebar-mobile-open-btn border-0 p-1" type="button" aria-label="Open navigation" aria-expanded="false">
+        <i class="bi bi-list fs-4 text-white"></i>
+      </button>
+    </div>
+    {% endif %}
+  </div>
+</nav>
+
+{% if current_user.is_authenticated %}
+<aside class="portal-sidebar" id="portalSidebar">
+  <div class="sidebar-rail-header px-2 py-2 border-bottom">
+    <button id="sidebarToggle" class="navbar-toggler sidebar-rail-toggle border-0 p-1" type="button" aria-label="Toggle navigation" aria-expanded="true">
+      <i class="bi bi-list fs-4"></i>
+    </button>
+  </div>
+
+  <nav class="portal-nav-links" aria-label="Primary navigation">
+    <ul class="nav flex-column px-2 py-3">
+      {% if current_user.Role.value == 'Student' %}
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('student.dashboard') }}"><i class="bi bi-house nav-icon"></i><span class="nav-label">Dashboard</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('student.my_complaints') }}"><i class="bi bi-ticket-detailed nav-icon"></i><span class="nav-label">My Complaints</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('student.submit_ticket') }}"><i class="bi bi-plus-circle nav-icon"></i><span class="nav-label">New Complaint</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('student.community') }}"><i class="bi bi-people nav-icon"></i><span class="nav-label">Community</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('student.social_settings') }}"><i class="bi bi-sliders nav-icon"></i><span class="nav-label">Social Settings</span></a></li>
+      {% elif current_user.Role.value == 'Staff' %}
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('staff.dashboard') }}"><i class="bi bi-person-workspace nav-icon"></i><span class="nav-label">Dashboard</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('staff.new_tickets') }}"><i class="bi bi-bell-fill nav-icon"></i><span class="nav-label">New Tickets</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('staff.reassigned_tickets') }}"><i class="bi bi-arrow-left-right nav-icon"></i><span class="nav-label">Reassigned</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('staff.recurring_issues') }}"><i class="bi bi-flag-fill nav-icon"></i><span class="nav-label">Recurring Issues</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('staff.macros') }}"><i class="bi bi-journal-text nav-icon"></i><span class="nav-label">Staff Macros</span></a></li>
+      {% elif current_user.Role.value == 'Admin' %}
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-grid nav-icon"></i><span class="nav-label">Overview</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.recurring_issues') }}"><i class="bi bi-flag-fill nav-icon"></i><span class="nav-label">Recurring</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.pending_actions') }}"><i class="bi bi-hourglass-split nav-icon"></i><span class="nav-label">Pending{% if pending_actions_count > 0 %} <span class="badge rounded-pill bg-warning text-dark align-middle" style="font-size:.62rem;min-width:1.2rem;">{{ pending_actions_count if pending_actions_count < 100 else '99+' }}</span>{% endif %}</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.users') }}"><i class="bi bi-people nav-icon"></i><span class="nav-label">Users</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.tickets') }}"><i class="bi bi-ticket-detailed nav-icon"></i><span class="nav-label">Tickets</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.departments') }}"><i class="bi bi-building nav-icon"></i><span class="nav-label">Depts</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.reports') }}"><i class="bi bi-bar-chart nav-icon"></i><span class="nav-label">Reports</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.announcements') }}"><i class="bi bi-megaphone nav-icon"></i><span class="nav-label">Announce</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.audit_logs') }}"><i class="bi bi-journal-text nav-icon"></i><span class="nav-label">Audit</span></a></li>
+      {% endif %}
+    </ul>
+
+    <div class="sidebar-utility mt-auto px-3 py-3 border-top">
+      <div class="sidebar-profile">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <div class="user-avatar-sm">{{ current_user.FullName[0] | upper }}</div>
+          <div>
+            <div class="small fw-semibold">{{ current_user.FullName.split()[0] }}</div>
+            <span class="badge badge-role-{{ current_user.Role.value | lower }}">{{ current_user.Role.value }}</span>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 mb-2">
+          {% if current_user.Role.value == 'Admin' %}
+          <a class="btn-nav-icon position-relative" href="{{ url_for('admin.pending_actions') }}" title="Pending Actions">
+            <i class="bi bi-hourglass-split"></i>
+            {% if pending_actions_count > 0 %}
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark" style="font-size:.6rem;min-width:1.1rem;">
+              {{ pending_actions_count if pending_actions_count < 100 else '99+' }}
+            </span>
+            {% endif %}
+          </a>
+          <a class="btn-nav-icon position-relative" href="{{ url_for('admin.notifications') }}" title="System Notifications" data-admin-bell="1">
+            <i class="bi bi-bell-fill"></i>
+            {% if admin_unread_count > 0 %}
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:.6rem;min-width:1.1rem;">
+              {{ admin_unread_count if admin_unread_count < 100 else '99+' }}
+            </span>
+            {% endif %}
+          </a>
+          {% endif %}
+
+          {% if current_user.Role.value != 'Admin' %}
+          <a class="btn-nav-icon position-relative" href="{{ url_for('notif.list_notifications') }}" title="My Notifications" data-user-bell="1">
+            <i class="bi bi-bell"></i>
+            {% if user_unread_count > 0 %}
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark" style="font-size:.6rem;min-width:1.1rem;">
+              {{ user_unread_count if user_unread_count < 100 else '99+' }}
+            </span>
+            {% endif %}
+          </a>
+          {% endif %}
+
+          <button class="btn-nav-icon theme-toggle-btn" data-theme-toggle title="Toggle dark/light mode">
+            <i class="bi bi-sun-fill theme-icon"></i>
+          </button>
+        </div>
+
+        <a class="btn btn-outline-secondary btn-sm w-100" href="{{ url_for('auth.logout') }}">
+          <i class="bi bi-box-arrow-right me-1"></i>Logout
+        </a>
+      </div>
+    </div>
+  </nav>
+</aside>
+<div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+{% endif %}
+
+<div class="portal-main{% if current_user.is_authenticated %} portal-main-with-sidebar{% endif %}">
+
+{# ── Announcement Banners ── #}
+{% if active_announcements %}
+<div class="announcement-bar">
+  <div class="container-lg py-1">
+    <button class="btn btn-sm btn-link text-decoration-none p-0 fw-semibold ann-toggle"
+            type="button" data-bs-toggle="collapse" data-bs-target="#announcementsCollapse">
+      <i class="bi bi-megaphone-fill me-1"></i>
+      {{ active_announcements | length }} Announcement{{ 's' if active_announcements | length > 1 }}
+      <i class="bi bi-chevron-down ms-1" id="annChevron"></i>
+    </button>
+  </div>
+  <div class="collapse" id="announcementsCollapse">
+    {% for ann in active_announcements %}
+    <div class="alert alert-info alert-dismissible fade show mb-0 rounded-0 border-0 border-top" role="alert">
+      <div class="container-lg d-flex align-items-start gap-2">
+        <i class="bi bi-megaphone-fill text-info mt-1 flex-shrink-0"></i>
+        <div>
+          <strong>{{ ann.Title }}</strong> — {{ ann.Message }}
+          <span class="text-muted small ms-2">{{ ann.CreatedAt.strftime('%d %b %Y') }}</span>
+        </div>
+        <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{# ── Flash Messages ── #}
+<div class="container-lg mt-3">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show
+                    d-flex align-items-center gap-2 rounded-3" role="alert">
+          {% if category == 'success' %}    <i class="bi bi-check-circle-fill flex-shrink-0"></i>
+          {% elif category == 'danger' %}   <i class="bi bi-x-circle-fill flex-shrink-0"></i>
+          {% elif category == 'warning' %}  <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
+          {% else %}                        <i class="bi bi-info-circle-fill flex-shrink-0"></i>
+          {% endif %}
+          <span>{{ message }}</span>
+          <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+</div>
+
+<main class="container-lg my-4">
+  {% if current_user.is_authenticated and request.path not in ['/','/student/dashboard','/staff/dashboard','/admin/dashboard'] %}
+  <div class="mb-3">
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.history.back()">
+      &larr; Back
+    </button>
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="portal-footer py-4 mt-5">
+  <div class="container-lg text-center">
+    <div class="mb-1 fw-semibold">
+      <i class="bi"></i>DUT Digital Grievance &amp; Complaint Portal
+    </div>
+    <div class="text-muted small">&copy; 2026 Durban University of Technology &mdash; All rights reserved</div>
+  </div>
+</footer>
+
+{% if current_user.is_authenticated and current_user.Role.value == 'Staff' %}
+<div id="staffMacroWidget" class="macro-widget">
+  <div id="staffMacroWidgetPanel" class="macro-widget-panel" hidden>
+    <div class="macro-widget-header">
+      <span class="fw-semibold small">Staff Macros</span>
+      <a href="{{ url_for('staff.macros') }}" class="btn btn-sm btn-outline-secondary">Open Full Page</a>
+    </div>
+    <div class="input-group input-group-sm mb-2">
+      <input id="staffMacroWidgetSearch" type="text" class="form-control" placeholder="Search by name or type"/>
+      <button id="staffMacroWidgetSearchBtn" type="button" class="btn btn-outline-secondary">Search</button>
+    </div>
+    <select id="staffMacroWidgetSelect" class="form-select form-select-sm mb-2">
+      <option value="">Select macro to copy...</option>
+    </select>
+    <div class="d-flex gap-2">
+      <button id="staffMacroWidgetCopyBtn" type="button" class="btn btn-primary btn-sm flex-grow-1">
+        <i class="bi bi-clipboard me-1"></i>Copy
+      </button>
+      <button id="staffMacroWidgetClose" type="button" class="btn btn-outline-secondary btn-sm">Close</button>
+    </div>
+    <div id="staffMacroWidgetHint" class="form-text mt-1">Copied macros can be pasted anywhere in the app.</div>
+  </div>
+
+  <button id="staffMacroWidgetToggle" type="button" class="macro-widget-fab" aria-expanded="false" aria-controls="staffMacroWidgetPanel" aria-label="Open staff macros">
+    <i class="bi bi-journal-richtext"></i>
+    <span>Macros</span>
+  </button>
+</div>
+{% endif %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/file_validation.js') }}"></script>
+<script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
+<script>
+  /* ── Theme toggle ── */
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    localStorage.setItem('dut-theme', theme);
+    document.querySelectorAll('.theme-icon').forEach(function(el) {
+      el.className = theme === 'dark' ? 'bi bi-moon-stars-fill theme-icon'
+                                      : 'bi bi-sun-fill theme-icon';
+    });
+  }
+  // Sync icon with current theme on load
+  applyTheme(document.documentElement.getAttribute('data-bs-theme') || 'light');
+
+  document.querySelectorAll('[data-theme-toggle]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+    });
+  });
+
+  /* ── Sidebar toggle and responsive state ── */
+  (function() {
+    var body = document.body;
+    var toggleBtn = document.getElementById('sidebarToggle');
+    var openBtn = document.getElementById('sidebarOpenBtn');
+    var backdrop = document.getElementById('sidebarBackdrop');
+    if (!body || body.dataset.authenticated !== '1') {
+      return;
+    }
+
+    function isDesktop() {
+      return window.matchMedia('(min-width: 992px)').matches;
+    }
+
+    function applyMobileScrollLock() {
+      if (body.classList.contains('sidebar-open')) {
+        body.classList.add('sidebar-lock-scroll');
+      } else {
+        body.classList.remove('sidebar-lock-scroll');
+      }
+    }
+
+    function syncExpandedState() {
+      var expanded = isDesktop() ? !body.classList.contains('sidebar-collapsed') : body.classList.contains('sidebar-open');
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', String(expanded));
+      }
+      if (openBtn) {
+        openBtn.setAttribute('aria-expanded', String(body.classList.contains('sidebar-open')));
+      }
+    }
+
+    function closeMobileSidebar() {
+      body.classList.remove('sidebar-open');
+      applyMobileScrollLock();
+      syncExpandedState();
+    }
+
+    function syncSidebarState() {
+      if (isDesktop()) {
+        closeMobileSidebar();
+      } else {
+        body.classList.remove('sidebar-collapsed');
+        syncExpandedState();
+      }
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function() {
+        if (isDesktop()) {
+          body.classList.toggle('sidebar-collapsed');
+          syncExpandedState();
+          return;
+        }
+        closeMobileSidebar();
+      });
+    }
+
+    if (openBtn) {
+      openBtn.addEventListener('click', function() {
+        if (isDesktop()) {
+          body.classList.toggle('sidebar-collapsed');
+        } else {
+          body.classList.toggle('sidebar-open');
+          applyMobileScrollLock();
+        }
+        syncExpandedState();
+      });
+    }
+
+    if (backdrop) {
+      backdrop.addEventListener('click', closeMobileSidebar);
+    }
+
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape' && !isDesktop() && body.classList.contains('sidebar-open')) {
+        closeMobileSidebar();
+      }
+    });
+
+    window.addEventListener('resize', syncSidebarState);
+    syncSidebarState();
+    applyMobileScrollLock();
+    syncExpandedState();
+  })();
+
+  /* ── Announcements chevron ── */
+  var annCollapse = document.getElementById('announcementsCollapse');
+  var annChevron  = document.getElementById('annChevron');
+  if (annCollapse && annChevron) {
+    annCollapse.addEventListener('show.bs.collapse', function() {
+      annChevron.className = 'bi bi-chevron-up ms-1';
+    });
+    annCollapse.addEventListener('hide.bs.collapse', function() {
+      annChevron.className = 'bi bi-chevron-down ms-1';
+    });
+  }
+
+  /* ── Active nav link highlighting ── */
+  var currentPath = window.location.pathname;
+  document.querySelectorAll('.portal-nav-links .nav-link[href]').forEach(function(link) {
+    var lp = link.getAttribute('href');
+    if (lp && lp !== '/' && currentPath.startsWith(lp)) {
+      link.classList.add('active');
+    }
+  });
+
+  /* ── Collapse arrows (text) ── */
+  document.querySelectorAll('[data-collapse-arrow-target]').forEach(function(toggleBtn) {
+    var targetSel = toggleBtn.getAttribute('data-collapse-arrow-target');
+    if (!targetSel) {
+      return;
+    }
+    var target = document.querySelector(targetSel);
+    var arrowText = toggleBtn.querySelector('.collapse-arrow-text');
+    if (!target || !arrowText) {
+      return;
+    }
+
+    function syncArrow() {
+      arrowText.textContent = target.classList.contains('show') ? '↑' : '↓';
+    }
+
+    target.addEventListener('show.bs.collapse', syncArrow);
+    target.addEventListener('hide.bs.collapse', syncArrow);
+    syncArrow();
+  });
+
+  /* ── Password visibility toggle ── */
+  document.querySelectorAll('[data-password-toggle]').forEach(function(toggleBtn) {
+    var wrapper = toggleBtn.closest('.input-icon-wrap');
+    var passwordInput = wrapper ? wrapper.querySelector('input[type="password"], input[data-password-visible="true"]') : null;
+    if (!passwordInput) {
+      return;
+    }
+
+    toggleBtn.addEventListener('click', function() {
+      var isVisible = passwordInput.type === 'text';
+      passwordInput.type = isVisible ? 'password' : 'text';
+      passwordInput.setAttribute('data-password-visible', String(!isVisible));
+      toggleBtn.setAttribute('aria-pressed', String(!isVisible));
+      toggleBtn.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
+      toggleBtn.innerHTML = isVisible
+        ? '<i class="bi bi-eye" aria-hidden="true"></i>'
+        : '<i class="bi bi-eye-slash" aria-hidden="true"></i>';
+    });
+  });
+
+  /* ── Global Staff Macro Widget ── */
+  (function() {
+    if (document.body.dataset.userRole !== 'Staff') {
+      return;
+    }
+
+    var widget = document.getElementById('staffMacroWidget');
+    var panel = document.getElementById('staffMacroWidgetPanel');
+    var toggle = document.getElementById('staffMacroWidgetToggle');
+    var closeBtn = document.getElementById('staffMacroWidgetClose');
+    var searchInput = document.getElementById('staffMacroWidgetSearch');
+    var searchBtn = document.getElementById('staffMacroWidgetSearchBtn');
+    var macroSelect = document.getElementById('staffMacroWidgetSelect');
+    var copyBtn = document.getElementById('staffMacroWidgetCopyBtn');
+    var hint = document.getElementById('staffMacroWidgetHint');
+
+    if (!widget || !panel || !toggle || !searchInput || !searchBtn || !macroSelect || !copyBtn) {
+      return;
+    }
+
+    function setOpen(isOpen) {
+      panel.hidden = !isOpen;
+      widget.classList.toggle('is-open', isOpen);
+      toggle.setAttribute('aria-expanded', String(isOpen));
+      if (isOpen) {
+        searchInput.focus();
+      }
+    }
+
+    function setHint(text, variant) {
+      if (!hint) {
+        return;
+      }
+      hint.textContent = text;
+      hint.classList.remove('text-success', 'text-danger', 'text-muted');
+      if (variant === 'success') {
+        hint.classList.add('text-success');
+      } else if (variant === 'danger') {
+        hint.classList.add('text-danger');
+      } else {
+        hint.classList.add('text-muted');
+      }
+    }
+
+    async function loadMacros() {
+      var q = encodeURIComponent((searchInput.value || '').trim());
+      var url = '{{ url_for('staff.search_macros') }}?q=' + q;
+
+      try {
+        var response = await fetch(url, { credentials: 'same-origin' });
+        if (!response.ok) {
+          throw new Error('search failed');
+        }
+        var data = await response.json();
+        var items = data.items || [];
+
+        macroSelect.innerHTML = '<option value="">Select macro to copy...</option>';
+        items.forEach(function(item) {
+          var option = document.createElement('option');
+          option.value = item.content || '';
+          option.textContent = (item.name || 'Unnamed') + ' [' + (item.macro_type || 'General') + ']';
+          macroSelect.appendChild(option);
+        });
+
+        if (items.length) {
+          setHint(items.length + ' macro(s) loaded.', 'default');
+        } else {
+          setHint('No macros found for your search.', 'default');
+        }
+      } catch (err) {
+        setHint('Unable to load macros right now.', 'danger');
+      }
+    }
+
+    async function copySelectedMacro() {
+      if (!macroSelect.value) {
+        setHint('Select a macro first.', 'danger');
+        return;
+      }
+
+      var value = macroSelect.value;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          var fallback = document.createElement('textarea');
+          fallback.value = value;
+          fallback.style.position = 'fixed';
+          fallback.style.left = '-9999px';
+          document.body.appendChild(fallback);
+          fallback.select();
+          document.execCommand('copy');
+          fallback.remove();
+        }
+        setHint('Macro copied to clipboard.', 'success');
+      } catch (err) {
+        setHint('Clipboard copy failed. Try again.', 'danger');
+      }
+    }
+
+    toggle.addEventListener('click', function() {
+      setOpen(panel.hidden);
+      if (!panel.hidden) {
+        loadMacros();
+      }
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function() {
+        setOpen(false);
+      });
+    }
+
+    searchBtn.addEventListener('click', loadMacros);
+    searchInput.addEventListener('keydown', function(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        loadMacros();
+      }
+    });
+
+    copyBtn.addEventListener('click', copySelectedMacro);
+
+    document.addEventListener('click', function(event) {
+      if (!widget.classList.contains('is-open')) {
+        return;
+      }
+      if (!widget.contains(event.target)) {
+        setOpen(false);
+      }
+    });
+  })();
+</script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>
